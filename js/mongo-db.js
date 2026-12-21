@@ -39,27 +39,17 @@ function init(coll_names, db_name, connection_string) {
         connection.close();
     }
 
-    client = new MongoClient(connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
-    connected = new Promise((resolve, reject) => {
-        client.connect(async (err, con) => {
-            if (err) {
-                log.error("Cannot connect to mongo db", err);
-                reject(err);
-            }
+    client = new MongoClient(connection_string);
+    connected = client.connect().then(con => {
+        connection = con;
+        const db = client.db(db_name);
 
-            connection = con;
-            const db = client.db(db_name);
-
-            var collections = await Promise.all([
-                db.collection(collection_names.memes),
-                db.collection(collection_names.users)
-            ]);
-
-            memes = collections[0];
-            users = collections[1];
-            log.info('Connected to mongodb');
-            resolve();
-        });
+        memes = db.collection(collection_names.memes);
+        users = db.collection(collection_names.users);
+        log.info('Connected to mongodb');
+    }).catch(err => {
+        log.error("Cannot connect to mongo db", err);
+        throw err;
     });
 }
 
@@ -108,7 +98,7 @@ async function save_meme(user_id, file_id, file_unique_id, file_type, message_id
             votes: {},
             post_date: post_date
         });
-        if (result.insertedCount !== 1) throw "Meme not inserted";
+        if (!result.acknowledged) throw "Meme not inserted";
         return result.insertedId;
     }
     catch (error) {
@@ -281,7 +271,7 @@ module.exports.votes_count_by_group_message_id = async function (group_message_i
 
 module.exports.votes_includes_self_vote = async function (group_message_id, vote_type, poster_id) {
     try {
-        const meme = await memes.findOne({ group_message_id, [`votes.${vote_type}`]: poster_id }, { fields: { votes: 1, poster_id: 1 } });
+        const meme = await memes.findOne({ group_message_id, [`votes.${vote_type}`]: poster_id }, { projection: { votes: 1, poster_id: 1 } });
         if (!meme)
             return false;
 
@@ -317,40 +307,26 @@ async function count_user_total_votes_by_type(user_id, vote_type) {
     }
 }
 
-function get_user_top_meme(user_id) {
-    return new Promise((resolve, reject) => {
-        memes.aggregate([
-            {
-                $match: {
-                    poster_id: user_id,
-                    'votes.like': { $exists: true }
-                }
-            },
-            {
-                $project: {
-                    _id: false,
-                    media_id: "$_id",
-                    upvotes: { $size: "$votes.like" },
-                    type: true
-                }
-            },
-            { $sort: { upvotes: -1 } }
-        ], {}, (err, cursor) => {
-            if (err) {
-                reject(err);
-                return;
+async function get_user_top_meme(user_id) {
+    const cursor = memes.aggregate([
+        {
+            $match: {
+                poster_id: user_id,
+                'votes.like': { $exists: true }
             }
+        },
+        {
+            $project: {
+                _id: false,
+                media_id: "$_id",
+                upvotes: { $size: "$votes.like" },
+                type: true
+            }
+        },
+        { $sort: { upvotes: -1 } }
+    ]);
 
-            cursor.next((err, result) => {
-                if (err) {
-                    reject(err);
-                    return;
-                }
-
-                resolve(result);
-            });
-        });
-    });
+    return await cursor.next();
 }
 
 function get_user_from_meme(file_id) {
@@ -389,60 +365,34 @@ module.exports.get_user_by_username = async function (username) {
     return user;
 }
 
-function get_user_average_upvotes(user_id) {
-    return new Promise((resolve, reject) => {
-        memes.aggregate([
-            {
-                $match: {
-                    poster_id: user_id,
-                    'votes.like': { $exists: true }
-                }
-            },
-            {
-                $project: {
-                    upvotes: { $size: "$votes.like" }
-                }
-            },
-            {
-                $group: {
-                    _id: "$poster_id",
-                    average_upvotes: { $avg: "$upvotes" }
-                }
+async function get_user_average_upvotes(user_id) {
+    const cursor = memes.aggregate([
+        {
+            $match: {
+                poster_id: user_id,
+                'votes.like': { $exists: true }
             }
-        ], {}, (err, cursor) => {
-            if (err) {
-                reject(err);
-                return;
+        },
+        {
+            $project: {
+                upvotes: { $size: "$votes.like" }
             }
+        },
+        {
+            $group: {
+                _id: "$poster_id",
+                average_upvotes: { $avg: "$upvotes" }
+            }
+        }
+    ]);
 
-            cursor.next((err, result) => {
-                if (err) {
-                    reject(err);
-                    return;
-                }
-
-                if (!result) {
-                    resolve(0);
-                    return;
-                }
-
-                resolve(result.average_upvotes);
-            });
-        });
-    });
+    const result = await cursor.next();
+    if (!result) return 0;
+    return result.average_upvotes;
 }
 
-function get_user_meme_count(user_id) {
-    return new Promise((resolve, reject) => {
-        memes.countDocuments({ poster_id: user_id }, (err, data) => {
-            if (err) {
-                reject(err);
-                return;
-            }
-
-            resolve(data);
-        });
-    });
+async function get_user_meme_count(user_id) {
+    return await memes.countDocuments({ poster_id: user_id });
 }
 
 async function get_user_meme_counts(limit = 5) {

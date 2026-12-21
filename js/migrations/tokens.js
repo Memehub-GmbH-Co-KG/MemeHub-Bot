@@ -12,7 +12,7 @@ async function migrate() {
 
     // Mongo db
     const config = require('./../../config/config.json');
-    const mongoClient = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const mongoClient = new MongoClient(config.mongodb.connection_string);
     await mongoClient.connect();
     console.log("Connected to mongo db.");
 

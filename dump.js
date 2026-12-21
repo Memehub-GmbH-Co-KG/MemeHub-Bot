@@ -34,7 +34,7 @@ async function download_dump() {
 }
 
 async function* get_dump(date_earliest, date_latest) {
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     const memes = db.collection(config.mongodb.collection_names.memes);

@@ -41,7 +41,7 @@ if (process.argv[2] === 'evaluate') {
 async function export_nominees() {
     console.log('Exporting nominees...');
     console.log('Connecting to mongodb...');
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     console.log('Connectet!');
@@ -102,7 +102,7 @@ async function export_nominees() {
 async function export_top(amount, votes_field, date_start, date_end) {
     console.log(`Exporting nominees (${amount} best, using the vote file ${votes_field})...`);
     console.log('Connecting to mongodb...');
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     console.log('Connectet!');
@@ -165,7 +165,7 @@ async function export_top(amount, votes_field, date_start, date_end) {
 async function export_users() {
     console.log('Exporting users...');
     console.log('Connecting to mongodb...');
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     console.log('Connectet!');
@@ -222,7 +222,7 @@ async function broadcast() {
 async function mentions() {
     console.log('Aggregating mentions...');
     console.log('Connecting to mongodb...');
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     const mentions = require('./js/mentions');
@@ -246,7 +246,7 @@ async function mentions() {
 
 async function evaluate() {
     const inputStream = fs.createReadStream('report.csv', 'utf8');
-    const client = new MongoClient(config.mongodb.connection_string, { useNewUrlParser: true, useUnifiedTopology: true });
+    const client = new MongoClient(config.mongodb.connection_string);
     await client.connect();
     const db = client.db(config.mongodb.database);
     const memes = db.collection(config.mongodb.collection_names.memes);
