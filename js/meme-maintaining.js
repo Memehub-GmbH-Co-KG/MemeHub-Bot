@@ -25,19 +25,62 @@ _config.subscribe('rrb', async rrb => {
 _bot.subscribe(b => bot = b);
 lc.on('stop', async () => await onEdit.stop().catch(e => log.warn("Failed to stop rrb subscriber", error)));
 
-const awaiting_updates = {}; // Keeping track how many promises are queued to update a meme 
+const awaiting_updates = {}; // Keeping track how many promises are queued to update a meme
+
+// Telegram enforces ~30 requests/second globally and returns 429 with
+// `parameters.retry_after` when exceeded. Updating every meme of a user at
+// once easily surpasses that limit, so serialize requests and back off.
+const UPDATE_DELAY_MS = 50;
+const MAX_RATE_LIMIT_RETRIES = 5;
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function rate_limit_retry_after(error) {
+    const response = (error && error.response) || error || {};
+    const params = response.parameters || {};
+    return { code: response.error_code, retryAfter: params.retry_after };
+}
+
+async function edit_caption_with_retry(...args) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await bot.telegram.editMessageCaption(...args);
+        }
+        catch (error) {
+            const { code, retryAfter } = rate_limit_retry_after(error);
+            if (code === 429 && retryAfter !== undefined && attempt < MAX_RATE_LIMIT_RETRIES) {
+                log.warning("Telegram rate limit while updating caption, retrying", { retry_after: retryAfter, attempt });
+                const seconds = Number(retryAfter) > 0 ? Number(retryAfter) + 1 : 1;
+                await sleep(seconds * 1000);
+                continue;
+            }
+            throw error;
+        }
+    }
+}
 
 async function update_user_name(user) {
     var memes = db.get_memes_by_user(user.id, { projection: { group_message_id: 1, categories: 1, votes: 1 } });
 
     for await (const meme of memes) {
-        const caption = posting.build_caption(user, meme.categories);
-        const votes = await db.count_votes(meme._id);
-        const keyboard = voting.create_keyboard(votes);
-        bot.telegram.editMessageCaption(group_id, meme.group_message_id, null, caption, { reply_markup: { inline_keyboard: keyboard } })
-            .catch(error => {
-                log.error("Could not update meme caption after user name change", { error, meme });
-            });
+        try {
+            const caption = posting.build_caption(user, meme.categories);
+            const votes = await db.count_votes(meme._id);
+            const keyboard = voting.create_keyboard(votes);
+            await edit_caption_with_retry(
+                group_id,
+                meme.group_message_id,
+                null,
+                caption,
+                { reply_markup: { inline_keyboard: keyboard } }
+            );
+        }
+        catch (error) {
+            log.error("Could not update meme caption after user name change", { error, meme });
+        }
+        await sleep(UPDATE_DELAY_MS);
     }
 }
 
@@ -93,7 +136,7 @@ async function do_update(meme_id) {
         const votes = await db.count_votes(meme._id);
         const keyboard = voting.create_keyboard(votes);
 
-        await bot.telegram.editMessageCaption(group_id, meme.group_message_id, null, caption, { reply_markup: { inline_keyboard: keyboard } });
+        await edit_caption_with_retry(group_id, meme.group_message_id, null, caption, { reply_markup: { inline_keyboard: keyboard } });
     }
     catch (error) {
         // This happends quite often, so we dont want to see the error message all the time.

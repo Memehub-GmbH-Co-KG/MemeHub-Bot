@@ -438,7 +438,8 @@ async function get_meme_recent_best(vote_type, date_earliest, date_latest) {
         post_date: {
             $gte: date_earliest,
             $lt: date_latest
-        }
+        },
+        best_of_posted_at: { $exists: false }
     };
     match[vote_key] = { $exists: true };
     const result = await memes.aggregate([
@@ -566,7 +567,7 @@ module.exports.get_meme_categories = async function get_meme_categories(id) {
 }
 
 async function get_meme_random_good(vote_minimum, date_latest) {
-    const match1 = { post_date: { $lt: date_latest } };
+    const match1 = { post_date: { $lt: date_latest }, best_of_posted_at: { $exists: false } };
     const match2 = {};
     const project1 = { votes: 1, poster_id: 1, type: 1 };
     for (vote in vote_minimum) {
@@ -645,6 +646,13 @@ async function meme_remove_categores(id, categories) {
     }
 }
 
+async function mark_meme_best_of_posted(meme_id) {
+    await memes.updateOne(
+        { _id: meme_id },
+        { $set: { best_of_posted_at: new Date() } }
+    );
+}
+
 module.exports.init = init;
 module.exports.save_user = save_user;
 module.exports.save_meme = save_meme;
@@ -659,6 +667,7 @@ module.exports.count_user_total_votes_by_type = count_user_total_votes_by_type;
 module.exports.connected = connected;
 module.exports.get_meme_recent_best = get_meme_recent_best;
 module.exports.get_meme_random_good = get_meme_random_good;
+module.exports.mark_meme_best_of_posted = mark_meme_best_of_posted;
 module.exports.get_meme_by_id = get_meme_by_id;
 module.exports.meme_add_categories = meme_add_categories;
 module.exports.meme_remove_categores = meme_remove_categores;
