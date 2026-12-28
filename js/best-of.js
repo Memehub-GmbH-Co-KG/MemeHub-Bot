@@ -54,7 +54,16 @@ async function execute_best_of(task, data_callback) {
 
     let vote_string = Object.keys(meme.votes).map(k => `${meme.votes[k].length}x${vote_types.find(v => v.id == k).emoji}`).join(' ');
     let user = util.name_from_user(meme.user);
-    util.send_media_by_type(bot.telegram, channel_id, meme.media_id, meme.type, { caption: `${task.caption} ${user} | ${vote_string}` });
+
+    await util.send_media_by_type(
+        bot.telegram,
+        channel_id,
+        meme.media_id,
+        meme.type,
+        { caption: `${task.caption} ${user} | ${vote_string}` }
+    );
+    // Exclude this meme from future best-of runs so it cannot be posted twice.
+    await db.mark_meme_best_of_posted(meme.media_id);
 }
 
 async function get_recent_best(task) {
